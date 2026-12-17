@@ -50,6 +50,8 @@ class _ProfileHeaderState extends State<ProfileHeader> with TickerProviderStateM
     setState(() => _uploading = true);
     try {
       final squared = await _squareCropAvatar(file);
+      // نمایش فوری عکسِ برش‌خورده همان لحظه، پیش از آن‌که آپلود به سرور تمام شود.
+      if (!kIsWeb) app.previewAvatarLocally(squared.path);
       await app.uploadAvatar(squared);
     } catch (_) {
       if (mounted) showHzToast(context, 'بارگذاری عکس ناموفق بود؛ دوباره تلاش کنید.');

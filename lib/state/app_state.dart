@@ -699,6 +699,12 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// نمایش فوری عکس انتخاب‌شده (پیش از پایان آپلود)، تا کاربر همان لحظه عکس تازه را ببیند.
+  void previewAvatarLocally(String localPath) {
+    avatarPath = localPath;
+    notifyListeners();
+  }
+
   Future<void> uploadAvatar(XFile file) async {
     if (currentUser == null) return;
     final url = await _service.uploadAvatar(currentUser!.id, file);
