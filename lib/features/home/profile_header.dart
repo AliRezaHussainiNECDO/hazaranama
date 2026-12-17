@@ -1,7 +1,11 @@
+import 'dart:io';
 import 'dart:math' as math;
 import 'dart:ui';
+import 'dart:ui' as ui;
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:path_provider/path_provider.dart';
 import 'package:provider/provider.dart';
 import '../../core/app_colors.dart';
 import '../../core/donor_tiers.dart';
@@ -40,16 +44,54 @@ class _ProfileHeaderState extends State<ProfileHeader> with TickerProviderStateM
 
   Future<void> _pickAvatar(AppState app) async {
     final picker = ImagePicker();
-    final file = await picker.pickImage(source: ImageSource.gallery, maxWidth: 800);
+    final file = await picker.pickImage(source: ImageSource.gallery, maxWidth: 1200);
     if (file == null) return;
     if (!mounted) return;
     setState(() => _uploading = true);
     try {
-      await app.uploadAvatar(file);
+      final squared = await _squareCropAvatar(file);
+      await app.uploadAvatar(squared);
     } catch (_) {
       if (mounted) showHzToast(context, 'بارگذاری عکس ناموفق بود؛ دوباره تلاش کنید.');
     } finally {
       if (mounted) setState(() => _uploading = false);
+    }
+  }
+
+  /// عکسِ انتخاب‌شده را خودکار به یک مربعِ کامل از وسط برش می‌دهد — صرف‌نظر از
+  /// نسبتِ تصویر اصلی (افقی/عمودی، هر دوربین یا گالری‌ای)، آواتار همیشه کاملاً
+  /// و بدون کشیدگی داخل قاب دایره‌ای جا می‌گیرد. اگر برش به هر دلیلی شکست
+  /// بخورد (فرمت غیرمنتظره و…)، همان فایل اصلی بدون برش آپلود می‌شود.
+  Future<XFile> _squareCropAvatar(XFile file) async {
+    try {
+      final bytes = await file.readAsBytes();
+      final codec = await ui.instantiateImageCodec(bytes);
+      final frame = await codec.getNextFrame();
+      final src = frame.image;
+      final side = math.min(src.width, src.height);
+      final dx = (src.width - side) / 2;
+      final dy = (src.height - side) / 2;
+      final recorder = ui.PictureRecorder();
+      final canvas = ui.Canvas(recorder);
+      canvas.drawImageRect(
+        src,
+        ui.Rect.fromLTWH(dx, dy, side.toDouble(), side.toDouble()),
+        ui.Rect.fromLTWH(0, 0, side.toDouble(), side.toDouble()),
+        ui.Paint(),
+      );
+      final cropped = await recorder.endRecording().toImage(side, side);
+      final byteData = await cropped.toByteData(format: ui.ImageByteFormat.png);
+      if (byteData == null) return file;
+      final pngBytes = byteData.buffer.asUint8List();
+      if (kIsWeb) {
+        return XFile.fromData(pngBytes, name: 'avatar.png', mimeType: 'image/png');
+      }
+      final dir = await getTemporaryDirectory();
+      final path = '${dir.path}/hz_avatar_${DateTime.now().millisecondsSinceEpoch}.png';
+      await File(path).writeAsBytes(pngBytes, flush: true);
+      return XFile(path, mimeType: 'image/png');
+    } catch (_) {
+      return file;
     }
   }
 
